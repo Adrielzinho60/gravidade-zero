@@ -24,6 +24,7 @@ var _active_music_index := 0
 var _sfx_index := 0
 
 var _music_tween: Tween
+var _stopping := false
 var _master_volume := DEFAULT_MASTER_VOLUME
 var _music_volume := DEFAULT_MUSIC_VOLUME
 var _sfx_volume := DEFAULT_SFX_VOLUME
@@ -95,6 +96,7 @@ func _create_music_players() -> void:
 		var player := AudioStreamPlayer.new()
 		player.name = "MusicPlayer%d" % index
 		player.bus = BUS_MUSIC
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
 		player.volume_db = MIN_VOLUME_DB
 
 		add_child(player)
@@ -128,7 +130,11 @@ func play_music(
 	var current := _music_players[_active_music_index]
 
 	if current.stream == stream and current.playing:
+		if _stopping:
+			_resume_current_music(duration)
 		return
+
+	_stopping = false
 
 	var next_index := 1 - _active_music_index
 	var next_player := _music_players[next_index]
@@ -147,7 +153,7 @@ func play_music(
 		current.volume_db = MIN_VOLUME_DB
 		next_player.volume_db = 0.0
 	else:
-		_music_tween = create_tween()
+		_music_tween = _new_music_tween()
 		_music_tween.set_parallel(true)
 
 		if current.playing:
@@ -187,16 +193,21 @@ func stop_music(fade_seconds: float = 0.5) -> void:
 
 	_kill_music_tween()
 
+	# Um crossfade interrompido não pode deixar a música anterior tocando.
+	_finish_music_transition(_music_players[1 - _active_music_index])
+	_stopping = true
+
 	var duration := maxf(fade_seconds, 0.0)
 
 	if duration <= 0.0:
 		current.stop()
 		current.stream = null
 		current.volume_db = MIN_VOLUME_DB
+		_stopping = false
 		music_stopped.emit()
 		return
 
-	_music_tween = create_tween()
+	_music_tween = _new_music_tween()
 	_music_tween.tween_property(
 		current,
 		"volume_db",
@@ -212,7 +223,25 @@ func _finish_stopped_music(player: AudioStreamPlayer) -> void:
 	player.stop()
 	player.stream = null
 	player.volume_db = MIN_VOLUME_DB
+	_stopping = false
 	music_stopped.emit()
+
+
+func _new_music_tween() -> Tween:
+	return create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+
+
+func _resume_current_music(duration: float) -> void:
+	_kill_music_tween()
+	_stopping = false
+	var current := _music_players[_active_music_index]
+
+	if duration <= 0.0:
+		current.volume_db = 0.0
+		return
+
+	_music_tween = _new_music_tween()
+	_music_tween.tween_property(current, "volume_db", 0.0, duration)
 
 
 func _kill_music_tween() -> void:
