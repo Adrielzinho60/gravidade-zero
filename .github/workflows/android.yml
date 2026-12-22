@@ -2,11 +2,14 @@ name: APK Android
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'chatgpt/**']
   workflow_dispatch:
 
 env:
   GODOT_VERSION: "4.8"
+
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -53,6 +56,15 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME_17_X64"
           CFG
 
+      - name: Testar salvamento
+        if: hashFiles('tests/test_save_manager.gd') != ''
+        run: |
+          set -euo pipefail
+          godot --headless --import
+          timeout 120 godot --headless --path . -s tests/test_save_manager.gd 2>&1 | tee /tmp/test.log
+          grep -q "TESTES OK" /tmp/test.log
+          ! grep -q "SCRIPT ERROR" /tmp/test.log
+
       - name: Exportar APK
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/debug.keystore
@@ -71,3 +83,12 @@ jobs:
         with:
           name: gravidade-zero-apk
           path: build/gravidade-zero.apk
+
+      - name: Publicar APK de teste
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view teste >/dev/null 2>&1 || gh release create teste --prerelease \
+            --target "$GITHUB_SHA" --title "APK de teste" --notes "Compilação de teste mais recente do branch main."
+          gh release upload teste build/gravidade-zero.apk --clobber
