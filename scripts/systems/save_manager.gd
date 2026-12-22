@@ -353,7 +353,8 @@ func record_player_impact() -> bool:
 	progress["total_impacts"] = int(progress.get("total_impacts", 0)) + 1
 	_data["progress"] = progress
 
-	return save_game()
+	# Sem gravar a cada batida: quem chama salva ao fim da tentativa.
+	return true
 
 
 func get_total_impacts() -> int:

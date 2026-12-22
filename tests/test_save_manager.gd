@@ -39,6 +39,7 @@ func _initialize() -> void:
 	var first := _open_manager()
 	_check(first.complete_level(&"level_001", 5000), "concluir fase")
 	_check(first.record_player_impact(), "registrar impacto")
+	_check(first.save_game(), "salvar ao fim da tentativa")
 	first.free()
 
 	var second := _open_manager()

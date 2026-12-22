@@ -2,7 +2,7 @@ extends Control
 ## HUD touch de Gravidade Zero.
 ## Gerencia os dedos individualmente e não depende do GameAPI.
 
-signal move_changed(value: float)
+signal move_changed(value: Vector2)
 signal thrust_changed(pressed: bool)
 signal brake_changed(pressed: bool)
 signal pause_pressed
@@ -23,14 +23,14 @@ const NO_POINTER := -999
 var _active_pointers: Dictionary = {}
 
 var _joystick_pointer := NO_POINTER
-var _joystick_value := 0.0
+var _joystick_value := Vector2.ZERO
 
 var _thrust_holders := 0
 var _brake_holders := 0
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
 	queue_redraw()
 
@@ -87,18 +87,22 @@ func _get_action_at_position(position: Vector2) -> String:
 # ENTRADA MULTITOQUE
 # -------------------------------------------------------------------
 
-func _gui_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_start_pointer(event.index, event.position)
 		else:
 			_release_pointer(event.index)
 
-		accept_event()
 
 	elif event is InputEventScreenDrag:
 		_update_pointer(event.index, event.position)
-		accept_event()
 
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -107,13 +111,11 @@ func _gui_input(event: InputEvent) -> void:
 			else:
 				_release_pointer(-1)
 
-			accept_event()
-
+	
 	elif event is InputEventMouseMotion:
 		if _active_pointers.has(-1):
 			_update_pointer(-1, event.position)
-			accept_event()
-
+	
 
 func _start_pointer(
 	pointer_id: int,
@@ -184,7 +186,7 @@ func _release_pointer(pointer_id: int) -> void:
 		"move":
 			if _joystick_pointer == pointer_id:
 				_joystick_pointer = NO_POINTER
-				_set_joystick_value(0.0)
+				_set_joystick_value(Vector2.ZERO)
 
 		"thrust":
 			_thrust_holders = maxi(0, _thrust_holders - 1)
@@ -209,36 +211,27 @@ func _update_joystick(position: Vector2) -> void:
 	var center := _joystick_center()
 	var offset := position - center
 
-	var horizontal := clampf(
-		offset.x / JOYSTICK_RADIUS,
-		-1.0,
-		1.0
-	)
+	var value := (offset / JOYSTICK_RADIUS).limit_length(1.0)
+	var length := value.length()
 
-	if absf(horizontal) < JOYSTICK_DEADZONE:
-		horizontal = 0.0
+	if length < JOYSTICK_DEADZONE:
+		value = Vector2.ZERO
 	else:
-		var adjusted := (
-			absf(horizontal) - JOYSTICK_DEADZONE
-		) / (1.0 - JOYSTICK_DEADZONE)
+		value = value.normalized() * ((length - JOYSTICK_DEADZONE) / (1.0 - JOYSTICK_DEADZONE))
 
-		horizontal = signf(horizontal) * adjusted
-
-	_set_joystick_value(horizontal)
+	_set_joystick_value(value)
 
 
-func _set_joystick_value(value: float) -> void:
-	var normalized := clampf(value, -1.0, 1.0)
-
-	if is_equal_approx(normalized, _joystick_value):
+func _set_joystick_value(value: Vector2) -> void:
+	if value.is_equal_approx(_joystick_value):
 		return
 
-	_joystick_value = normalized
+	_joystick_value = value
 	move_changed.emit(_joystick_value)
 	queue_redraw()
 
 
-func get_move_value() -> float:
+func get_move_value() -> Vector2:
 	return _joystick_value
 
 
@@ -254,11 +247,11 @@ func is_brake_pressed() -> bool:
 	return _brake_holders > 0
 
 
-func _release_all_controls() -> void:
+func release_all_controls() -> void:
 	_active_pointers.clear()
 	_joystick_pointer = NO_POINTER
 
-	_set_joystick_value(0.0)
+	_set_joystick_value(Vector2.ZERO)
 
 	if _thrust_holders > 0:
 		_thrust_holders = 0
@@ -272,8 +265,9 @@ func _release_all_controls() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_release_all_controls()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_PAUSED \
+	or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+		release_all_controls()
 
 
 # -------------------------------------------------------------------
@@ -305,10 +299,7 @@ func _draw_joystick() -> void:
 		2.0
 	)
 
-	var knob_position := center + Vector2(
-		_joystick_value * JOYSTICK_MAX_TRAVEL,
-		0.0
-	)
+	var knob_position := center + _joystick_value * JOYSTICK_MAX_TRAVEL
 
 	draw_circle(
 		knob_position,
@@ -319,7 +310,7 @@ func _draw_joystick() -> void:
 	draw_string(
 		ThemeDB.fallback_font,
 		center + Vector2(-10.0, 4.0),
-		"MOVE",
+		"",
 		HORIZONTAL_ALIGNMENT_CENTER,
 		20.0,
 		7,
@@ -363,10 +354,10 @@ func _draw_action_buttons() -> void:
 
 	draw_string(
 		ThemeDB.fallback_font,
-		thrust_center + Vector2(-17.0, 3.0),
-		"THRUST",
+		thrust_center + Vector2(-24.0, 3.0),
+		"PROPULSOR",
 		HORIZONTAL_ALIGNMENT_CENTER,
-		34.0,
+		48.0,
 		7,
 		COLOR_TEXT
 	)
@@ -374,7 +365,7 @@ func _draw_action_buttons() -> void:
 	draw_string(
 		ThemeDB.fallback_font,
 		brake_center + Vector2(-14.0, 3.0),
-		"BRAKE",
+		"FREIO",
 		HORIZONTAL_ALIGNMENT_CENTER,
 		28.0,
 		7,
