@@ -283,11 +283,7 @@ func _draw() -> void:
 func _draw_joystick() -> void:
 	var center := _joystick_center()
 
-	draw_circle(
-		center,
-		JOYSTICK_RADIUS,
-		COLOR_PANEL
-	)
+	draw_circle(center, JOYSTICK_RADIUS, COLOR_PANEL, true, -1.0, true)
 
 	draw_arc(
 		center,
@@ -296,16 +292,13 @@ func _draw_joystick() -> void:
 		TAU,
 		32,
 		COLOR_BORDER,
-		2.0
+		2.0,
+		true
 	)
 
 	var knob_position := center + _joystick_value * JOYSTICK_MAX_TRAVEL
 
-	draw_circle(
-		knob_position,
-		12.0,
-		COLOR_ACTIVE if _joystick_pointer != NO_POINTER else COLOR_BORDER
-	)
+	draw_circle(knob_position, 12.0, COLOR_ACTIVE if _joystick_pointer != NO_POINTER else COLOR_BORDER, true, -1.0, true)
 
 	draw_string(
 		ThemeDB.fallback_font,
@@ -330,7 +323,7 @@ func _draw_action_buttons() -> void:
 		COLOR_ACTIVE if is_brake_pressed() else COLOR_PANEL
 	)
 
-	draw_circle(thrust_center, 25.0, thrust_color)
+	draw_circle(thrust_center, 25.0, thrust_color, true, -1.0, true)
 	draw_arc(
 		thrust_center,
 		25.0,
@@ -338,10 +331,11 @@ func _draw_action_buttons() -> void:
 		TAU,
 		32,
 		COLOR_BORDER,
-		2.0
+		2.0,
+		true
 	)
 
-	draw_circle(brake_center, 21.0, brake_color)
+	draw_circle(brake_center, 21.0, brake_color, true, -1.0, true)
 	draw_arc(
 		brake_center,
 		21.0,
@@ -349,7 +343,8 @@ func _draw_action_buttons() -> void:
 		TAU,
 		32,
 		COLOR_BORDER,
-		2.0
+		2.0,
+		true
 	)
 
 	draw_string(

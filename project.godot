@@ -11,17 +11,18 @@ GameAPI="*res://scripts/core/game_api.gd"
 [display]
 window/size/viewport_width=320
 window/size/viewport_height=180
-window/stretch/mode="viewport"
+window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/stretch/scale_mode="integer"
+window/stretch/scale_mode="fractional"
 window/handheld/orientation=4
 
 [physics]
 common/physics_ticks_per_second=60
+common/physics_interpolation=true
 
 [rendering]
 environment/defaults/default_clear_color=Color(0.02, 0.03, 0.06, 1)
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/canvas_textures/default_texture_filter=0
+textures/canvas_textures/default_texture_filter=1
 textures/vram_compression/import_etc2_astc=true

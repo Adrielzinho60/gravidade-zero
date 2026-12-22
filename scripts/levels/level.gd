@@ -42,16 +42,32 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, pixel_size), Color("0b1020"))
 	for i in int(pixel_size.x * pixel_size.y / 900.0):
 		var star := Vector2((i * 73 + 29) % int(pixel_size.x), (i * 151 + 61) % int(pixel_size.y))
-		draw_rect(Rect2(star, Vector2.ONE), Color("5b6b99"))
+		draw_circle(star, 0.4 + 0.25 * (i % 3), Color("5b6b99"), true, -1.0, true)
 	for wall in _walls:
-		draw_rect(wall, Color("4a5578"))
-		draw_rect(wall.grow(-2), Color("2f3855"))
-		draw_rect(Rect2(wall.position, Vector2(TILE, 1)), Color("8894bd"))
+		draw_rect(wall, Color("2f3855"))
+	# Contorno somente nas faces voltadas para o espaço livre.
+	var filled := {}
+	for wall in _walls:
+		filled[Vector2i(wall.position / TILE)] = true
+	for cell in filled:
+		var origin := Vector2(cell * TILE)
+		for side in [
+			[Vector2i.UP, Vector2(0, 0), Vector2(TILE, 0)],
+			[Vector2i.DOWN, Vector2(0, TILE), Vector2(TILE, TILE)],
+			[Vector2i.LEFT, Vector2(0, 0), Vector2(0, TILE)],
+			[Vector2i.RIGHT, Vector2(TILE, 0), Vector2(TILE, TILE)],
+		]:
+			if not filled.has(cell + side[0]):
+				draw_line(origin + side[1], origin + side[2], Color("7f8dbb"), 1.5, true)
 	for hazard in hazard_rects:
-		var cell := hazard.grow(3)
-		draw_rect(cell.grow(-4), Color("ff4f6d"))
-		for offset in [Vector2(7, 1), Vector2(7, 13), Vector2(1, 7), Vector2(13, 7)]:
-			draw_rect(Rect2(cell.position + offset, Vector2(2, 2)), Color("ff8a9d"))
-	draw_rect(goal_rect, Color("1f7a55"))
-	draw_rect(goal_rect.grow(-3), Color("46e6a0"))
-	draw_rect(goal_rect.grow(-7), Color("dcfff0"))
+		var center := hazard.get_center()
+		var points := PackedVector2Array()
+		for i in 16:
+			points.append(center + Vector2.from_angle(TAU * i / 16.0) * (7.5 if i % 2 == 0 else 4.0))
+		draw_colored_polygon(points, Color("ff4f6d"))
+		points.append(points[0])
+		draw_polyline(points, Color("ff8a9d"), 0.75, true)
+	var goal := goal_rect.get_center()
+	draw_circle(goal, 10.0, Color(0.27, 0.9, 0.63, 0.25), true, -1.0, true)
+	draw_circle(goal, 7.0, Color("46e6a0"), true, -1.0, true)
+	draw_circle(goal, 3.0, Color("dcfff0"), true, -1.0, true)

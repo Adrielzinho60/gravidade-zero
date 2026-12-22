@@ -1,12 +1,13 @@
 ## Segue o jogador dentro dos limites da fase.
 extends Camera2D
 
-var target: Node2D
+var target: CharacterBody2D
 var shake_enabled := true
 var _shake := 0.0
+var _ahead := Vector2.ZERO
 
 
-func setup(follow: Node2D, level_size: Vector2) -> void:
+func setup(follow: CharacterBody2D, level_size: Vector2) -> void:
 	target = follow
 	limit_left = 0
 	limit_top = 0
@@ -16,6 +17,7 @@ func setup(follow: Node2D, level_size: Vector2) -> void:
 	position = follow.position
 	make_current()
 	reset_smoothing()
+	reset_physics_interpolation()
 
 
 func set_smoothing(amount: float) -> void:
@@ -30,6 +32,7 @@ func shake(strength: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_instance_valid(target):
-		position = target.position
+		_ahead = _ahead.lerp(target.velocity * 0.25, 1.0 - exp(-3.0 * delta))
+		position = target.position + _ahead
 	_shake = move_toward(_shake, 0.0, 12.0 * delta)
-	offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake)).round()
+	offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake))

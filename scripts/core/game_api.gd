@@ -57,6 +57,7 @@ func load_level(level_id: StringName) -> Error:
 	_camera = GameCamera.new()
 	_level.add_child(_camera)
 	add_child(_level)
+	_player.reset_physics_interpolation()
 	_camera.setup(_player, _level.pixel_size)
 	_camera.set_smoothing(_smoothing)
 	_camera.shake_enabled = _shake

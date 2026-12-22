@@ -10,6 +10,8 @@ const SIZE := Vector2(10, 12)
 var config: PhysicsConfig = preload("res://resources/physics_default.tres")
 var input := PlayerInput.new()
 var facing := Vector2.RIGHT
+var _thrust_level := 0.0
+var _lean := 0.0
 
 
 func _init() -> void:
@@ -29,8 +31,12 @@ func get_rect() -> Rect2:
 
 func _physics_process(delta: float) -> void:
 	if input.direction != Vector2.ZERO:
-		facing = input.direction.normalized()
-	velocity = ZeroG.step(velocity, facing, input.thrust, input.brake, config, delta)
+		# Gira aos poucos até a direção do direcional.
+		facing = Vector2.from_angle(rotate_toward(facing.angle(), input.direction.angle(), config.turn_speed * delta))
+	# O propulsor ganha força gradualmente.
+	_thrust_level = move_toward(_thrust_level, 1.0 if input.thrust else 0.0, config.thrust_ramp * delta)
+	velocity = ZeroG.step(velocity, facing, _thrust_level, input.brake, config, delta)
+	_lean = lerpf(_lean, velocity.x / config.max_speed * 0.3, 1.0 - exp(-8.0 * delta))
 
 	var motion := velocity * delta
 	# Até três contatos por quadro, para cantos.
@@ -50,13 +56,23 @@ func _physics_process(delta: float) -> void:
 
 func _draw() -> void:
 	var side := -1.0 if facing.x < 0.0 else 1.0
-	if input.thrust and not input.brake:
-		var back := -facing * 8.0
-		draw_rect(Rect2(back - Vector2(2, 2), Vector2(4, 4)), Color("ffb03a"))
-		draw_rect(Rect2(back - facing * 4.0 - Vector2(1, 1), Vector2(2, 2)), Color("ff6b3a"))
-	draw_rect(Rect2(-5 if side > 0 else 2, -3, 3, 7), Color("8a93a8"))  # mochila
-	draw_rect(Rect2(-3, 0, 7, 4), Color("e8ecf4"))  # tronco
-	draw_rect(Rect2(-3, 4, 2, 2), Color("c5ccda"))
-	draw_rect(Rect2(2, 4, 2, 2), Color("c5ccda"))
-	draw_rect(Rect2(-4, -6, 9, 6), Color("e8ecf4"))  # capacete
-	draw_rect(Rect2(0 if side > 0 else -3, -5, 4, 3), Color("3ad6ff"))  # visor
+	if _thrust_level > 0.0 and not input.brake:
+		var flame := _thrust_level * randf_range(0.85, 1.15)
+		draw_circle(-facing * 8.0, 2.8 * flame, Color("ffb03a"), true, -1.0, true)
+		draw_circle(-facing * 11.5, 1.8 * flame, Color(1.0, 0.42, 0.23, 0.8), true, -1.0, true)
+	draw_set_transform(Vector2.ZERO, _lean)
+	_capsule(Rect2(-5.5 if side > 0 else 2.0, -2.5, 3.5, 7), Color("8a93a8"))  # mochila
+	_capsule(Rect2(-3.5, -0.5, 7, 6), Color("e8ecf4"))  # tronco
+	_capsule(Rect2(-3, 4, 2.5, 3), Color("c5ccda"))
+	_capsule(Rect2(0.5, 4, 2.5, 3), Color("c5ccda"))
+	draw_circle(Vector2(0, -3), 4.6, Color("e8ecf4"), true, -1.0, true)  # capacete
+	draw_circle(Vector2(1.4 * side, -3), 2.6, Color("3ad6ff"), true, -1.0, true)  # visor
+	draw_circle(Vector2(1.4 * side + 0.8, -4), 0.8, Color("dcf8ff"), true, -1.0, true)
+
+
+func _capsule(rect: Rect2, color: Color) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(2)
+	box.corner_detail = 6
+	draw_style_box(box, rect)
