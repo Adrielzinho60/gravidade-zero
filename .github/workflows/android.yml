@@ -56,14 +56,17 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME_17_X64"
           CFG
 
-      - name: Testar salvamento
-        if: hashFiles('tests/test_save_manager.gd') != ''
+      - name: Testar sistemas
         run: |
           set -euo pipefail
+          shopt -s nullglob
           godot --headless --import
-          timeout 120 godot --headless --path . -s tests/test_save_manager.gd 2>&1 | tee /tmp/test.log
-          grep -q "TESTES OK" /tmp/test.log
-          ! grep -q "SCRIPT ERROR" /tmp/test.log
+          for test in tests/test_*.gd; do
+            echo "== $test"
+            timeout 120 godot --headless --path . -s "$test" 2>&1 | tee /tmp/test.log
+            grep -q "TESTES OK" /tmp/test.log
+            ! grep -q "SCRIPT ERROR" /tmp/test.log
+          done
 
       - name: Exportar APK
         env:
