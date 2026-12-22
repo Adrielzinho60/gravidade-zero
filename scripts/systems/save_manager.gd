@@ -79,43 +79,41 @@ func _create_default_data() -> Dictionary:
 	}
 
 
-func _validate_data(value: Variant) -> bool:
-	if not value is Dictionary:
-		return false
+func _is_number(value: Variant) -> bool:
+	return value is int or value is float
 
-	if not value.has("version") or not value["version"] is int:
-		return false
 
-	if value["version"] < 1:
-		return false
-
-	if not value.has("progress") or not value["progress"] is Dictionary:
-		return false
-
-	if not value.has("settings") or not value["settings"] is Dictionary:
+## Valida um save da versão atual. Versões futuras são tratadas antes.
+func _validate_data(value: Dictionary) -> bool:
+	if not value.get("progress") is Dictionary or not value.get("settings") is Dictionary:
 		return false
 
 	var progress: Dictionary = value["progress"]
 	var settings: Dictionary = value["settings"]
 
-	if not progress.get("unlocked_levels", []) is Array:
+	for key in ["unlocked_levels", "completed_levels"]:
+		var list: Variant = progress.get(key, [])
+		if not list is Array:
+			return false
+		for id in list:
+			if not id is String:
+				return false
+
+	var best_times: Variant = progress.get("best_times", {})
+	if not best_times is Dictionary:
+		return false
+	for time in best_times.values():
+		if not _is_number(time):
+			return false
+
+	if not _is_number(progress.get("total_impacts", 0)):
 		return false
 
-	if not progress.get("completed_levels", []) is Array:
-		return false
-
-	if not progress.get("best_times", {}) is Dictionary:
-		return false
-
-	if not progress.get("total_impacts", 0) is int:
-		return false
-
-	if not settings.get("camera_smoothing", 0.5) is float \
-	and not settings.get("camera_smoothing", 0.5) is int:
-		return false
-
-	if not settings.get("screen_shake", true) is bool:
-		return false
+	for key in settings:
+		if key == "screen_shake" and not settings[key] is bool:
+			return false
+		if key != "screen_shake" and DEFAULT_SETTINGS.has(key) and not _is_number(settings[key]):
+			return false
 
 	return true
 
@@ -125,22 +123,18 @@ func _merge_defaults(loaded_data: Dictionary) -> Dictionary:
 
 	# Preserva campos adicionais e IDs desconhecidos.
 	for key in loaded_data:
-		result[key] = loaded_data[key]
+		if key != "progress" and key != "settings":
+			result[key] = loaded_data[key]
 
-	var loaded_progress: Dictionary = loaded_data.get("progress", {})
+	result["progress"].merge(loaded_data["progress"], true)
+	result["settings"].merge(loaded_data["settings"], true)
+
+	# JSON não distingue inteiros: restaura os tipos do formato v1.
 	var progress: Dictionary = result["progress"]
-
-	for key in loaded_progress:
-		progress[key] = loaded_progress[key]
-
-	var loaded_settings: Dictionary = loaded_data.get("settings", {})
-	var settings: Dictionary = result["settings"]
-
-	for key in loaded_settings:
-		settings[key] = loaded_settings[key]
-
-	result["progress"] = progress
-	result["settings"] = settings
+	progress["total_impacts"] = int(progress["total_impacts"])
+	var best_times: Dictionary = progress["best_times"]
+	for id in best_times:
+		best_times[id] = int(best_times[id])
 
 	return result
 
@@ -172,23 +166,23 @@ func load_game() -> bool:
 
 	var parsed: Variant = JSON.parse_string(content)
 
-	if not _validate_data(parsed):
-		_preserve_invalid_save()
+	# Uma versão futura é preservada antes de validar o formato, que pode ter mudado.
+	if parsed is Dictionary and _is_number(parsed.get("version")) and int(parsed["version"]) > SAVE_VERSION:
+		_data = _create_default_data()
+		_read_only = true
+		_loaded = true
+		data_loaded.emit()
+		return true
+
+	if not parsed is Dictionary or not _is_number(parsed.get("version")) \
+	or int(parsed["version"]) < 1 or not _validate_data(parsed):
+		# Sem cópia de segurança, o arquivo original não é sobrescrito.
+		_read_only = not _preserve_invalid_save()
 		_data = _create_default_data()
 		_loaded = true
 		save_game()
 		data_loaded.emit()
 		return false
-
-	var loaded_version: int = parsed["version"]
-
-	# Uma versão futura é preservada e nunca sobrescrita.
-	if loaded_version > SAVE_VERSION:
-		_data = parsed
-		_read_only = true
-		_loaded = true
-		data_loaded.emit()
-		return true
 
 	_data = _merge_defaults(parsed)
 	_loaded = true
@@ -197,7 +191,7 @@ func load_game() -> bool:
 	return true
 
 
-func _preserve_invalid_save() -> void:
+func _preserve_invalid_save() -> bool:
 	var timestamp := str(Time.get_unix_time_from_system())
 	var backup_path := "user://savegame.invalid." + timestamp + ".json"
 
@@ -209,6 +203,8 @@ func _preserve_invalid_save() -> void:
 	if error != OK:
 		save_failed.emit("Não foi possível preservar o save inválido.")
 
+	return error == OK
+
 
 # -------------------------------------------------------------------
 # GRAVAÇÃO
@@ -219,7 +215,7 @@ func save_game() -> bool:
 		return false
 
 	if _read_only:
-		save_failed.emit("Save de versão futura: gravação bloqueada.")
+		save_failed.emit("Gravação bloqueada para proteger o save existente.")
 		return false
 
 	_data["version"] = SAVE_VERSION
@@ -404,21 +400,16 @@ func confirm_settings() -> bool:
 	return save_game()
 
 
-## Aplica somente as configurações de câmera.
+## Envia ao motor somente as configurações de câmera, conforme o contrato.
 ## Áudio permanece disponível para o sistema de áudio.
 func apply_settings(target: Object) -> void:
-	if not is_instance_valid(target):
+	if not is_instance_valid(target) or not target.has_method("apply_settings"):
 		return
 
-	if target.has_method("set_camera_smoothing"):
-		target.set_camera_smoothing(
-			float(get_setting("camera_smoothing", 0.5))
-		)
-
-	if target.has_method("set_screen_shake"):
-		target.set_screen_shake(
-			bool(get_setting("screen_shake", true))
-		)
+	target.apply_settings({
+		"camera_smoothing": float(get_setting("camera_smoothing", 0.5)),
+		"screen_shake": bool(get_setting("screen_shake", true)),
+	})
 
 
 # -------------------------------------------------------------------
