@@ -27,8 +27,8 @@ func _build() -> void:
 	var title := "Fase concluída" if _completed else "Missão encerrada"
 	var subtitle := "OBJETIVO ALCANÇADO" if _completed else "TENTE NOVAMENTE"
 	var column := make_shell(title, subtitle)
-	add_label(column, "TEMPO  " + format_time(_time_ms))
-	add_label(column, "IMPACTOS  %d" % _impacts)
+	if _completed:
+		add_label(column, "TEMPO %s   •   IMPACTOS %d" % [format_time(_time_ms), _impacts])
 	if _completed and _has_next:
 		add_button(column, "PRÓXIMA FASE", func(): next_pressed.emit())
 	add_button(column, "TENTAR NOVAMENTE", func(): retry_pressed.emit())

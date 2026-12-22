@@ -19,7 +19,7 @@ func _build() -> void:
 	clear_screen()
 	var column := make_shell("Selecionar fase", "ESCOLHA UMA ÁREA DISPONÍVEL")
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(270, 76)
+	scroll.custom_minimum_size = Vector2(270, 84)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)

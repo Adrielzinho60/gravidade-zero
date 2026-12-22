@@ -1,14 +1,26 @@
-## Cena principal: liga GameAPI, HUD, salvamento e os menus.
-## Os menus são provisórios, até a interface definitiva em scripts/ui.
+## Cena principal: liga GameAPI, HUD, telas, salvamento e áudio.
 extends Node
 
 const SaveManager := preload("res://scripts/systems/save_manager.gd")
+const AudioManager := preload("res://scripts/systems/audio_manager.gd")
+const SoundBank := preload("res://scripts/core/sound_bank.gd")
 const Catalog := preload("res://scripts/levels/level_catalog.gd")
 const HUD := preload("res://scenes/ui/game_hud.tscn")
+const MainMenu := preload("res://scenes/ui/main_menu.tscn")
+const LevelSelect := preload("res://scenes/ui/level_select.tscn")
+const SettingsMenu := preload("res://scenes/ui/settings_menu.tscn")
+const PauseMenu := preload("res://scenes/ui/pause_menu.tscn")
+const ResultScreen := preload("res://scenes/ui/result_screen.tscn")
+const Credits := preload("res://scenes/ui/credits.tscn")
 
 var _save: SaveManager
+var _audio: AudioManager
 var _hud: Control
 var _menu: Control
+var _click := SoundBank.tone(660.0, 880.0, 0.06, 0.25)
+var _bump := SoundBank.tone(160.0, 60.0, 0.12)
+var _win := SoundBank.tone(440.0, 1320.0, 0.45)
+var _lose := SoundBank.tone(330.0, 70.0, 0.5)
 
 
 func _ready() -> void:
@@ -16,8 +28,10 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	_save = SaveManager.new()
 	add_child(_save)
+	_audio = AudioManager.new()
+	add_child(_audio)
 	_save.set_level_order(GameAPI.get_level_ids())
-	_save.apply_settings(GameAPI)
+	_apply_settings()
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -52,94 +66,78 @@ func _notification(what: int) -> void:
 			else:
 				_pause()
 		elif GameAPI.get_level_state() == GameAPI.LevelState.NONE:
-			get_tree().quit()
+			if _menu.get_child_count() > 0 and _menu.get_child(0).has_signal("back_pressed"):
+				_show_main()
+			else:
+				get_tree().quit()
 		else:
 			_quit_level()
 
 
-func _screen(title: String) -> VBoxContainer:
+func _clear_screen() -> void:
 	for child in _menu.get_children():
 		_menu.remove_child(child)
 		child.queue_free()
-	var shade := ColorRect.new()
-	shade.color = Color(0.03, 0.05, 0.1, 0.85)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_menu.add_child(shade)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_menu.add_child(center)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 180
-	box.add_theme_constant_override("separation", 4)
-	center.add_child(box)
-	_label(box, title, 16)
-	return box
 
 
-func _label(box: Control, text: String, font_size := 10) -> void:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	box.add_child(label)
+## Troca a tela atual. Os sinais são conectados adiados, pois podem removê-la.
+func _open(scene: PackedScene, handlers: Dictionary) -> Control:
+	_clear_screen()
+	var screen: Control = scene.instantiate()
+	_menu.add_child(screen)
+	for signal_name in handlers:
+		var handler: Callable = handlers[signal_name]
+		screen.connect(signal_name, handler, CONNECT_DEFERRED)
+		if signal_name != "setting_changed":
+			screen.connect(signal_name, _play_click.unbind(1 if signal_name == "level_chosen" else 0))
+	return screen
 
 
-func _button(box: Control, text: String, action: Callable, enabled := true) -> void:
-	var button := Button.new()
-	button.text = text
-	button.disabled = not enabled
-	button.custom_minimum_size.y = 24
-	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 10)
-	# Adiado: a ação pode remover o próprio botão.
-	button.pressed.connect(action, CONNECT_DEFERRED)
-	box.add_child(button)
-
-
-func _close_menu() -> void:
-	for child in _menu.get_children():
-		_menu.remove_child(child)
-		child.queue_free()
+func _play_click() -> void:
+	_audio.play_sfx(_click)
 
 
 func _show_main() -> void:
 	_hud.visible = false
-	var box := _screen("GRAVIDADE ZERO")
-	_button(box, "Jogar", _show_levels)
-	_button(box, "Configurações", _show_settings)
+	_open(MainMenu, {"play_pressed": _show_levels, "settings_pressed": _show_settings, "credits_pressed": _show_credits})
 
 
 func _show_levels() -> void:
-	var box := _screen("Fases")
-	var number := 1
+	var levels: Array[Dictionary] = []
 	for id in GameAPI.get_level_ids():
-		var text := "%d. %s" % [number, Catalog.find(id)["name"]]
-		var best := _save.get_best_time(id)
-		if best >= 0:
-			text += "  (%.1f s)" % (best / 1000.0)
-		_button(box, text, _play.bind(id), _save.is_level_unlocked(id))
-		number += 1
-	_button(box, "Voltar", _show_main)
+		levels.append({
+			"id": id,
+			"name": Catalog.find(id)["name"],
+			"unlocked": _save.is_level_unlocked(id),
+			"completed": _save.is_level_completed(id),
+			"best_ms": _save.get_best_time(id),
+		})
+	_open(LevelSelect, {"level_chosen": _play, "back_pressed": _show_main}).setup(levels)
 
 
 func _show_settings() -> void:
-	var box := _screen("Configurações")
-	var shake: bool = _save.get_setting("screen_shake", true)
-	var smoothing: float = _save.get_setting("camera_smoothing", 0.5)
-	_button(box, "Tremor de tela: %s" % ("sim" if shake else "não"), _set_setting.bind("screen_shake", not shake))
-	_button(box, "Suavizar câmera: %d%%" % roundi(smoothing * 100), _set_setting.bind("camera_smoothing", 0.0 if smoothing >= 1.0 else smoothing + 0.5))
-	_button(box, "Voltar", _show_main)
+	var screen := _open(SettingsMenu, {"setting_changed": _set_setting, "back_pressed": _show_main})
+	screen.setup(_save.get_save_data()["settings"])
+
+
+func _show_credits() -> void:
+	_open(Credits, {"back_pressed": _show_main})
 
 
 func _set_setting(key: String, value: Variant) -> void:
 	_save.set_setting(key, value)
 	_save.confirm_settings()
+	_apply_settings()
+	_play_click()
+
+
+func _apply_settings() -> void:
 	_save.apply_settings(GameAPI)
-	_show_settings()
+	_audio.apply_settings(_save.get_save_data()["settings"])
 
 
 func _play(level_id: StringName) -> void:
-	_close_menu()
+	_clear_screen()
 	_hud.release_all_controls()
 	GameAPI.load_level(level_id)
 	_hud.visible = true
@@ -150,14 +148,15 @@ func _pause() -> void:
 		return
 	_hud.release_all_controls()
 	GameAPI.set_paused(true)
-	var box := _screen("Pausa")
-	_button(box, "Retomar", _resume)
-	_button(box, "Reiniciar", _play.bind(GameAPI.get_current_level_id()))
-	_button(box, "Sair", _quit_level)
+	_open(PauseMenu, {"resume_pressed": _resume, "restart_pressed": _restart, "quit_pressed": _quit_level})
+
+
+func _restart() -> void:
+	_play(GameAPI.get_current_level_id())
 
 
 func _resume() -> void:
-	_close_menu()
+	_clear_screen()
 	GameAPI.set_paused(false)
 
 
@@ -167,26 +166,24 @@ func _quit_level() -> void:
 	_show_main()
 
 
-func _on_impacted(_speed: float, _surface: StringName) -> void:
+func _on_impacted(speed: float, _surface: StringName) -> void:
 	_save.record_player_impact()
+	_audio.play_sfx(_bump, linear_to_db(clampf(speed / 100.0, 0.3, 1.0)))
 
 
 func _on_completed(level_id: StringName, result: Dictionary) -> void:
 	_save.complete_level(level_id, result["time_ms"])
-	_hud.visible = false
-	var box := _screen("Fase concluída!")
-	_label(box, "Tempo: %.1f s   Batidas: %d" % [result["time_ms"] / 1000.0, result["impacts"]])
+	_audio.play_sfx(_win)
 	var ids := GameAPI.get_level_ids()
 	var next := ids.find(level_id) + 1
-	if next < ids.size():
-		_button(box, "Próxima fase", _play.bind(ids[next]))
-	_button(box, "Repetir", _play.bind(level_id))
-	_button(box, "Menu", _quit_level)
+	var handlers := {"retry_pressed": _play.bind(level_id), "menu_pressed": _quit_level}
+	handlers["next_pressed"] = _play.bind(ids[next]) if next < ids.size() else _show_levels
+	_hud.visible = false
+	_open(ResultScreen, handlers).setup(true, result["time_ms"], result["impacts"], next < ids.size())
 
 
 func _on_failed(level_id: StringName, _reason: StringName) -> void:
 	_save.save_game()
+	_audio.play_sfx(_lose)
 	_hud.visible = false
-	var box := _screen("Você tocou num perigo")
-	_button(box, "Tentar de novo", _play.bind(level_id))
-	_button(box, "Menu", _quit_level)
+	_open(ResultScreen, {"retry_pressed": _play.bind(level_id), "menu_pressed": _quit_level}).setup(false, 0, 0, false)

@@ -21,6 +21,16 @@ func _initialize() -> void:
 	_run()
 
 
+## A tela atual cabe na altura de referência (180)?
+func _check_fits(main: Node, label: String) -> void:
+	var panels: Array = main._menu.find_children("*", "PanelContainer", true, false)
+	_check(panels.size() == 1, "%s abre" % label)
+	if panels.size() == 1:
+		var height: float = panels[0].get_combined_minimum_size().y
+		print(label, ": ", height)
+		_check(height <= 180.0, "%s cabe na tela (%.0f px)" % [label, height])
+
+
 ## Há caminho do início à saída sem atravessar parede nem perigo?
 func _solvable(map: Array) -> bool:
 	var queue: Array[Vector2i] = []
@@ -90,11 +100,28 @@ func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(2)
+	_check_fits(main, "menu principal")
+	main._show_levels()
+	await _frames(3)
+	_check_fits(main, "fases")
+	main._show_settings()
+	await _frames(3)
+	_check_fits(main, "configurações")
+	main._show_credits()
+	await _frames(3)
+	_check_fits(main, "créditos")
+	main._play(&"level_001")
+	await _frames(3)
+	api.get_child(0).get_child(1).position = api.get_child(0).goal_rect.get_center()
+	await _frames(5)
+	_check_fits(main, "resultado")
 	main._play(&"level_003")
 	await _frames(30)
 	_check(api.get_level_state() == api.LevelState.PLAYING, "jogo montado inicia a fase")
 	main._pause()
 	_check(api.is_paused(), "pausa pelo app")
+	await _frames(3)
+	_check_fits(main, "pausa")
 	main._resume()
 	main._quit_level()
 

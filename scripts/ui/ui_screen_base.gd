@@ -36,7 +36,7 @@ func make_shell(title_text: String, subtitle_text: String = "") -> VBoxContainer
 	panel_style.bg_color = PANEL
 	panel_style.border_color = PANEL_EDGE
 	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(2)
+	panel_style.set_corner_radius_all(8)
 	panel_style.content_margin_left = 12
 	panel_style.content_margin_right = 12
 	panel_style.content_margin_top = 8
@@ -45,7 +45,7 @@ func make_shell(title_text: String, subtitle_text: String = "") -> VBoxContainer
 	center.add_child(panel)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 5)
+	column.add_theme_constant_override("separation", 3)
 	panel.add_child(column)
 
 	var title := Label.new()
@@ -94,7 +94,7 @@ func add_button(parent: Control, text_value: String, callback: Callable, disable
 	normal.bg_color = Color("#172d46")
 	normal.border_color = Color("#287d9b")
 	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(1)
+	normal.set_corner_radius_all(6)
 	normal.content_margin_left = 5
 	normal.content_margin_right = 5
 	normal.content_margin_top = 3

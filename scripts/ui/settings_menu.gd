@@ -21,7 +21,7 @@ func _build() -> void:
 	clear_screen()
 	var column := make_shell("Configurações", "AJUSTE OS SISTEMAS DA NAVE")
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(270, 82)
+	scroll.custom_minimum_size = Vector2(270, 88)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)
@@ -34,7 +34,6 @@ func _build() -> void:
 	_add_toggle(list, "Tremor de tela", "screen_shake", true)
 	_add_slider(list, "Suavização da câmera", "camera_smoothing", 0.0, 1.0, 0.05)
 	_add_slider(list, "Volume geral", "audio_master", 0.0, 1.0, 0.05)
-	_add_slider(list, "Música", "audio_music", 0.0, 1.0, 0.05)
 	_add_slider(list, "Efeitos sonoros", "audio_sfx", 0.0, 1.0, 0.05)
 	add_back_button(column, func(): back_pressed.emit())
 
